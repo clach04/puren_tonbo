@@ -3581,12 +3581,12 @@ def pt_open(file, mode='r', encoding=None):
     if mode not in ['r', 'w']:
         # TODO binary mode
         raise NotImplemented('mode %r' % mode)
-    handler_class = filename2handler(filename, default_handler=RawFile)
+    handler_class = filename2handler(filename, default_handler=RawFile)  # TODO consider a force file type here of some kind via environment variables (and only for pt_open() rather than all filename2handler() callers). e.g. '.chi.back' to be treated as a chi/blowfish file
     if not encoding:
         config = get_config()
         encoding = config['codec']
     password = (
-        os.environ.get('PT_PASSWORD') or keyring_get_password() or caching_console_password_prompt()
+        os.environ.get('PT_PASSWORD') or keyring_get_password() or caching_console_password_prompt()  # TODO curried function, and/or control over prompt to use, e.g. tk, win32, etc.
     )
     pt_object = handler_class(password=password)
     fileptr = open(filename, mode + 'b')
