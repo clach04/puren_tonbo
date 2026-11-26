@@ -82,6 +82,8 @@ if not (os.environ.get('PYTHONIOENCODING') and py2 and win:
 
 """
 
+USAGE = "usage: %prog [options] [search_term] [dir_name_or_filename1] [dir_name_or_filename2...]"
+
 PTGREP_STDOUT_MODE = os.environ.get('PTGREP_STDOUT_MODE', '')
 if not PTGREP_STDOUT_MODE and is_win and not is_py3 and (not os.environ.get('PYTHONIOENCODING') or not os.environ.get('PYTHONUTF8')):
     # for python2 under Windows force hack, so that do not get UnicodeEncodeError: errors, set to 'disabled' to keep default behavior
@@ -114,6 +116,35 @@ def stdout_restore():
     if not stdout_hack_required():
         return
     sys.stdout = sys_stdout
+
+def search_scope_label(search_encrypted, find_only_filename=False):
+    """Human readable label for which notes a search covered.
+
+    search_encrypted is tri-state: False (plain text only), True (plain and
+    encrypted), 'only' (encrypted only). find_only_filename means file
+    contents were never read, reported as a second parenthesised group.
+    """
+    if search_encrypted == 'only':
+        scope = 'encrypted only'
+    elif search_encrypted:
+        scope = 'plain + encrypted'
+    else:
+        scope = 'plain text only; encrypted skipped'
+    if find_only_filename:
+        # second group, not nested parens
+        return '%s [filenames only, contents not searched]' % scope
+    return scope
+
+
+def usage_error(message):
+    """Print message plus usage, then exit non-zero.
+
+    Was called but never defined, so the missing search term/path paths
+    raised NameError instead of printing a usage message.
+    """
+    print(message)
+    print(USAGE)
+    sys.exit(2)
 
 
 # TODO remove/replace args and consolidate into options
@@ -214,7 +245,10 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
     if options.time:
         end_time = time.time()
         search_time = end_time - start_time
-        print('Query time: %.2f seconds' % search_time)
+        print(
+            'Query time: %.2f seconds (%s)'
+            % (search_time, search_scope_label(search_encrypted, find_only_filename))
+        )
     if count_files_matched:
         return result
 
@@ -276,9 +310,8 @@ def main(argv=None):
     if is_py3:
         stream_encoding = 'utf-8'  # FIXME hard coded
 
-    usage = "usage: %prog [options] [search_term] [dir_name_or_filename1] [dir_name_or_filename2...]"
     # TODO mix of snake_case and hypen-case flags/options; list-formats/list_formats and note-root/note_root
-    parser = MyParser(usage=usage, version="%%prog %s" % puren_tonbo.__version__,
+    parser = MyParser(usage=USAGE, version="%%prog %s" % puren_tonbo.__version__,
                             description=ptgrep_description,
                             epilog=ptgrep_examples
     )
@@ -394,9 +427,19 @@ def main(argv=None):
     """
 
     password_func = password
-    if options.time and callable(password_func):
-        print('timing requested and password missing, grabbing password now so as to not time user interactions (for single/same password scenerio)')
-        _ = password_func()
+    if options.time and options.search_encrypted and callable(password_func):
+        # Only pre-fetch when encrypted notes are actually in scope. The prompt
+        # used to fire for every -t run, even plain-text-only searches.
+        # When search_encrypted is False the walk only visits plaintext notes,
+        # and note_contents_load_filename() only calls get_pass when
+        # handler_class.needs_key - so no prompt can happen anyway.
+        # Pre-fetching keeps user typing out of the timing for the encrypted
+        # case, at the cost of prompting even if the tree has no encrypted notes.
+        print('timing requested and encrypted search enabled, grabbing password now so as to not time user interactions (for single/same password scenerio)')
+        # for_decrypt=True so the user is prompted once, not twice: the
+        # two-prompt flow is the encrypt-time confirmation check, and this is a
+        # search. The lazy path (note_contents_load_filename) already passes it.
+        _ = password_func(for_decrypt=True)
 
     if options.case_sensitive:
         options.ignore_case = False  # doesn't matter what original ignore_case flag/setting was
