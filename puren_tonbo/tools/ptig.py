@@ -583,7 +583,10 @@ class CommandPrompt(Cmd):
                     )  # TODO consider using .. or some user configurable replacement
                     # filename_highlighted from fts engine snippet() - matched
                     # text in filename is pre-highlighted, unlike
-                    # find/fd which highlight in the display layer
+                    # find/fd which highlight in the display layer.
+                    # Embedded hit highlights end with a full color_reset
+                    # which would wipe the filename/stripe color for the rest
+                    # of the line, restore_line_color() fixes that.
                     # (zebra_stripe is a no-op when use_color is False)
                     filename_h = zebra_stripe(
                         filename_highlighted,
@@ -591,6 +594,15 @@ class CommandPrompt(Cmd):
                         use_zebra_color_filenames=self.grep_options.zebra_color_filenames,
                         line_counter=counter,
                     )
+                    if self.grep_options.use_color:
+                        stripe_color = (
+                            ptgrep.color_filename_zebra
+                            if self.grep_options.zebra_color_filenames and counter % 2
+                            else ptgrep.color_filename
+                        )
+                        filename_h = ptgrep.restore_line_color(
+                            filename_h, stripe_color, ptgrep.color_reset
+                        )
                     if size < 10 * 1024:  # some threshold TBD (or replace with human sizes)
                         size_str = '%0.2fKb' % (
                             size / 1024,

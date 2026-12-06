@@ -167,10 +167,11 @@ def highlight_filename(
     Whole relative path is processed, so matches in directory name parts
     are highlighted too - same semantics as the filename filter itself.
 
-    TODO revisit zebra stripe interaction - with zebra striping the
-    highlight (red fg) is followed by a full color_reset which drops the
-    stripe background for the rest of the line; a stripe-preserving reset
-    (or reverse-video/dedicated color pair) may be better, see
+    NOTE the markers end with a full color_reset, which wipes whatever
+    color surrounded the match (filename blue / zebra stripe background)
+    for the rest of the line. Display code must re-apply the surrounding
+    color after each embedded reset, see restore_line_color(). Revisit
+    reverse-video/dedicated color pair alternative, see
     https://github.com/clach04/puren_tonbo/issues/177
     """
     if not highlight_text_start or not regex_object:
@@ -179,6 +180,19 @@ def highlight_filename(
         lambda m: highlight_text_start + m.group(0) + highlight_text_stop,
         filename,
     )
+
+
+def restore_line_color(line, color_prefix, color_reset):
+    """Re-apply color_prefix after every full color_reset embedded in line.
+
+    Search-hit highlights (color_searchhit ... color_reset) inside an
+    already-colored line wipe the line's own color for all text after the
+    match (e.g. 'BLUE red-match WHITE' instead of 'BLUE red-match BLUE').
+    Re-applying the prefix after each reset keeps the filename color /
+    zebra stripe running to the end of the line. No-op when no resets
+    present (plain text, or custom non-escape highlight markers).
+    """
+    return str(line).replace(color_reset, color_reset + color_prefix)
 
 
 def grep(search_term, paths_to_search, options, use_color, password_func, note_encoding):
@@ -261,13 +275,19 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
                     filename_h = ''
                 if use_color:
                     if not zebra_color_filenames:
-                        filename_h = color_filename + filename_h + color_reset
+                        color_prefix = color_filename
                     else:
                         # zebra_color_filenames  NOTE requires counter
                         if counter % 2:
-                            filename_h = color_filename_zebra + filename_h + color_reset
+                            color_prefix = color_filename_zebra
                         else:
-                            filename_h = color_filename + filename_h + color_reset
+                            color_prefix = color_filename
+                    # embedded search-hit highlights end with a full
+                    # color_reset which would wipe the filename/stripe color
+                    # for the rest of the line (BLUE red-match WHITE);
+                    # re-apply the line color after each embedded reset
+                    filename_h = restore_line_color(filename_h, color_prefix, color_reset)
+                    filename_h = color_prefix + filename_h + color_reset
                 if only_filename_results:
                     print('%s' % (filename_h, ))
                     continue

@@ -1078,6 +1078,34 @@ class TestFilenameHighlight(TestUtil):
         result = self._highlight('aesop_2024-01-31.txt', r'202[0-9]-[0-9][0-9]', regex=True)
         self.assertIn('\x1b[31m2024-01\x1b[00m', result)
 
+    def test_restore_line_color_non_zebra(self):
+        # after an embedded search-hit reset, the filename color must resume
+        line = (
+            'hardware/'
+            + self.marker_start + 'router' + self.marker_stop
+            + 's/file.txt'
+        )
+        result = ptgrep.restore_line_color(line, ptgrep.color_filename, ptgrep.color_reset)
+        self.assertEqual(
+            result,
+            'hardware/'
+            + self.marker_start + 'router' + self.marker_stop + ptgrep.color_filename
+            + 's/file.txt',
+        )
+
+    def test_restore_line_color_zebra(self):
+        line = (
+            'dir/'
+            + self.marker_start + 'hit' + self.marker_stop
+            + '-note.txt'
+        )
+        result = ptgrep.restore_line_color(line, ptgrep.color_filename_zebra, ptgrep.color_reset)
+        self.assertIn(self.marker_stop + ptgrep.color_filename_zebra, result)
+
+    def test_restore_line_color_noop_without_reset(self):
+        result = ptgrep.restore_line_color('plain/file.txt', ptgrep.color_filename, ptgrep.color_reset)
+        self.assertEqual(result, 'plain/file.txt')
+
     def test_raw_filename_from_search(self):
         # search() yields raw filenames even when highlight markers are
         # requested - display layer owns the colors
