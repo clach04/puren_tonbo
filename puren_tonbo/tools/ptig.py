@@ -576,19 +576,21 @@ class CommandPrompt(Cmd):
                     self.file_hits.append(
                         filename
                     )  # not sure how this can work for multi dir search - nor for "results" directive as parent dir is lost
-                    # stripe alternate filenames, same as grep/find/results
-                    # (zebra_stripe is a no-op when use_color is False)
-                    filename = zebra_stripe(
-                        filename,
-                        use_color=self.grep_options.use_color,
-                        use_zebra_color_filenames=self.grep_options.zebra_color_filenames,
-                        line_counter=counter,
-                    )
+                    # NOTE filename (raw) kept for file_hits, highlighted copy displayed below
 
                     note_text = note_text.replace(
                         '\n', ' '
                     )  # TODO consider using .. or some user configurable replacement
-                    # NOTE filename_highlighted unused
+                    # filename_highlighted from fts engine snippet() - matched
+                    # text in filename is pre-highlighted, unlike
+                    # find/fd which highlight in the display layer
+                    # (zebra_stripe is a no-op when use_color is False)
+                    filename_h = zebra_stripe(
+                        filename_highlighted,
+                        use_color=self.grep_options.use_color,
+                        use_zebra_color_filenames=self.grep_options.zebra_color_filenames,
+                        line_counter=counter,
+                    )
                     if size < 10 * 1024:  # some threshold TBD (or replace with human sizes)
                         size_str = '%0.2fKb' % (
                             size / 1024,
@@ -596,7 +598,7 @@ class CommandPrompt(Cmd):
                     else:
                         size_str = '%dKb' % (size / 1024,)  # FIXME human readable size conversion
                     if ripgrep_outout_style:
-                        print('[%d] %s %s' % (counter, filename, size_str))
+                        print('[%d] %s %s' % (counter, filename_h, size_str))
                         if index_lines:
                             print('%s' % (note_text,))  # FIXME color support
                         else:
@@ -604,7 +606,7 @@ class CommandPrompt(Cmd):
                     else:
                         # grep-style
                         print(
-                            '[%d] %s:%s -- %s' % (counter, filename, note_text, size_str)
+                            '[%d] %s:%s -- %s' % (counter, filename_h, note_text, size_str)
                         )  # unknown line number - depending on index_lines
         except SearchException as info:
             print(info)
