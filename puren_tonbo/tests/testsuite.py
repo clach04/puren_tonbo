@@ -1079,31 +1079,34 @@ class TestFilenameHighlight(TestUtil):
         self.assertIn('\x1b[31m2024-01\x1b[00m', result)
 
     def test_restore_line_color_non_zebra(self):
-        # after an embedded search-hit reset, the filename color must resume
+        # Use a matching marker and reset, independent of terminal detection.
+        # Colorama spells the reset with one zero, the ANSI fallback with two.
+        reset = '\x1b[0m'
+        filename_color = '\x1b[34m\x1b[40m'
         line = (
             'hardware/'
-            + self.marker_start + 'router' + self.marker_stop
+            + self.marker_start + 'router' + reset
             + 's/file.txt'
         )
-        result = ptgrep.restore_line_color(line, ptgrep.color_filename, ptgrep.color_reset)
+        result = ptgrep.restore_line_color(line, filename_color, reset)
         self.assertEqual(
             result,
             'hardware/'
-            + self.marker_start + 'router' + self.marker_stop + ptgrep.color_filename
+            + self.marker_start + 'router' + reset + filename_color
             + 's/file.txt',
         )
 
     def test_restore_line_color_zebra(self):
-        line = (
-            'dir/'
-            + self.marker_start + 'hit' + self.marker_stop
-            + '-note.txt'
+        zebra_color = '\x1b[44m'
+        line = self._highlight('hit/hit-note.txt', 'hit')
+        result = ptgrep.restore_line_color(line, zebra_color, self.marker_stop)
+        self.assertEqual(
+            result,
+            '\x1b[31mhit\x1b[00m\x1b[44m/\x1b[31mhit\x1b[00m\x1b[44m-note.txt',
         )
-        result = ptgrep.restore_line_color(line, ptgrep.color_filename_zebra, ptgrep.color_reset)
-        self.assertIn(self.marker_stop + ptgrep.color_filename_zebra, result)
 
     def test_restore_line_color_noop_without_reset(self):
-        result = ptgrep.restore_line_color('plain/file.txt', ptgrep.color_filename, ptgrep.color_reset)
+        result = ptgrep.restore_line_color('plain/file.txt', '\x1b[34m', self.marker_stop)
         self.assertEqual(result, 'plain/file.txt')
 
     def test_raw_filename_from_search(self):
