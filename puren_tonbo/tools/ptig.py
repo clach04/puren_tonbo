@@ -50,6 +50,17 @@ is_py3 = sys.version_info >= (3,)
 is_win = sys.platform.startswith('win')
 
 
+def format_file_size(size):
+    """Format a byte count for a search result, keeping small files in Kb."""
+    if size >= 1024 ** 3:
+        return '%.2fGb' % (size / float(1024 ** 3))
+    if size >= 1024 ** 2:
+        return '%.2fMb' % (size / float(1024 ** 2))
+    if size < 10 * 1024:
+        return '%.2fKb' % (size / 1024.0)
+    return '%dKb' % (size // 1024)
+
+
 # Python pager, do NOT use temporary files - could be used to monkey patch pydoc.pager
 def getpager_no_temp_files():
     """Decide what method to use for paging through text.
@@ -603,12 +614,7 @@ class CommandPrompt(Cmd):
                         filename_h = ptgrep.restore_line_color(
                             filename_h, stripe_color, ptgrep.color_reset
                         )
-                    if size < 10 * 1024:  # some threshold TBD (or replace with human sizes)
-                        size_str = '%0.2fKb' % (
-                            size / 1024,
-                        )  # FIXME human readable size conversion
-                    else:
-                        size_str = '%dKb' % (size / 1024,)  # FIXME human readable size conversion
+                    size_str = format_file_size(size)
                     if ripgrep_outout_style:
                         print('[%d] %s %s' % (counter, filename_h, size_str))
                         if index_lines:

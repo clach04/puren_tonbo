@@ -38,6 +38,23 @@ is_py3 = sys.version_info >= (3,)
 is_win = sys.platform.startswith('win')
 
 
+class TestFileSize(unittest.TestCase):
+    def test_search_result_sizes(self):
+        from puren_tonbo.tools.ptig import format_file_size
+
+        for size, expected in (
+            (0, '0.00Kb'),
+            (1536, '1.50Kb'),
+            (10 * 1024, '10Kb'),
+            (1024 ** 2 - 1, '1023Kb'),
+            (1024 ** 2, '1.00Mb'),
+            (1536 * 1024, '1.50Mb'),
+            (1024 ** 3, '1.00Gb'),
+            (1536 * 1024 ** 2, '1.50Gb'),
+        ):
+            self.assertEqual(format_file_size(size), expected)
+
+
 class TestUtil(unittest.TestCase):
     def skip(self, reason):
         """Skip current test because of `reason`.
