@@ -3593,8 +3593,11 @@ def pt_open(file, mode='r', encoding=None):
     if not encoding:
         config = get_config()
         encoding = config['codec']
+    # Confirm a new password when writing. Reading only needs the existing password once.
     password = (
-        os.environ.get('PT_PASSWORD') or keyring_get_password() or caching_console_password_prompt()  # TODO curried function, and/or control over prompt to use, e.g. tk, win32, etc.
+        os.environ.get('PT_PASSWORD')
+        or keyring_get_password()
+        or caching_console_password_prompt(for_decrypt=(mode == 'r'))
     )
     pt_object = handler_class(password=password)
     fileptr = open(filename, mode + 'b')
