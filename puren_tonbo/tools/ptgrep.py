@@ -205,8 +205,9 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
     search_is_regex = options.regex_search == True  # TODO consider renaming to match option name
     only_filename_results = options.find_only_filename or options.files_with_matches  # do not include file content matches, just filenames in results
     find_only_filename = options.find_only_filename  # do NOT search file content, only search for filenames
-    if find_only_filename:
-        search_encrypted = True  # TODO ?
+    # Filename searches include both kinds of notes unless restricted by -k.
+    if find_only_filename and search_encrypted != 'only':
+        search_encrypted = True
     if zebra_color_filenames:
         count_files_matched = True
     fuzzy = options.fuzzy  # fuzzy filename match has no match positions, highlighting skipped
