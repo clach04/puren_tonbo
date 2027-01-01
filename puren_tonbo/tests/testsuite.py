@@ -1038,6 +1038,46 @@ grep '(ZipEncryptedFileBase):' puren_tonbo/__init__.py
     # TODO zip specific, gtrep a regular zip file without _filename / encrypted.md present - manually testing, ptgrep/ptig silently ignores BUT core library logs warning (to stderr)
 
 
+class TestFilenameScope(TestUtil):
+    def setUp(self):
+        from puren_tonbo.tools import ptig
+
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        # Use a registered extension without depending on optional handlers.
+        self.encrypted_name = 'sample' + puren_tonbo.encrypted_extensions[0][0]
+        for name in ('sample.txt', self.encrypted_name):
+            with open(os.path.join(folder, name), 'wb'):
+                pass
+        options = ptig.FakeOptions()
+        options.password = None
+        options.use_color = False
+        options.display_full_path = False
+        self.prompt = ptig.CommandPrompt([folder], {'ptig': {}, 'codec': 'utf-8'}, options)
+
+    def test_encrypted_only_flag_overrides_session_for_one_search(self):
+        self.prompt.onecmd('set enc')
+        self.prompt.onecmd('f -k sample')
+        self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
+        self.prompt.onecmd('f sample')
+        self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
+
+    def test_encrypted_only_session(self):
+        self.prompt.onecmd('set enconly')
+        self.prompt.onecmd('f sample')
+        self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
+        self.prompt.onecmd('f -e sample')
+        self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
+        self.prompt.onecmd('f sample')
+        self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
+
+    def test_filename_search_includes_both_by_default(self):
+        self.prompt.onecmd('f sample')
+        self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
+        self.prompt.onecmd('f -k sample')
+        self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
+
+
 class TestFilenameHighlight(TestUtil):
     """Highlighting of the matched text inside filename search results.
 

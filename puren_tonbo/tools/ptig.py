@@ -1563,9 +1563,8 @@ class CommandPrompt(Cmd):
                 options.files_with_matches or grep_parser_options.files_with_matches
             )
             options.regex_search = options.regex_search or grep_parser_options.regex_search
-            options.search_encrypted = (
-                options.search_encrypted or grep_parser_options.search_encrypted
-            )
+            if grep_parser_options.search_encrypted is not None:
+                options.search_encrypted = grep_parser_options.search_encrypted
         if not search_term:
             self.error_print('Need a search term')  # TODO show help?
             return
