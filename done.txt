@@ -1,1 +1,3 @@
 (C) 2026-11-25 rot13/rot47 are not substitution ciphers; SubstitutionCipher marker class is a misnomer doing double duty hash:fa00c950 +puren_tonbo @design [merged into hash:10aa0516, raised to B]
+x 2026-11-24 2026-11-24 exe_version_check: non-executable binary on PATH crashes import (PermissionError) hash:34d9027f +puren_tonbo @bug
+x 2026-11-24 2026-11-24 usage_error() called but never defined (ptgrep, ptig; ptwebcp split to hash:68b2d01f) hash:beaa4754 +puren_tonbo @bug
