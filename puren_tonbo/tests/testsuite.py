@@ -90,6 +90,51 @@ class TestUtil(unittest.TestCase):
         self.skip('One or more of %r not available (likely missing dependencies)' % (handler_class_list, ))
 
 
+class TestPtOpenPasswordPrompt(unittest.TestCase):
+    """Exercise the real console confirmation logic without interactive input."""
+
+    def setUp(self):
+        if not puren_tonbo.chi_io:
+            self.skipTest('chi_io is required for encrypted file I/O')
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory)
+        self.filename = os.path.join(directory, 'note.chi')
+        self.prompts = []
+
+        # A saved password or a previous test's cache would bypass the prompt.
+        if 'PT_PASSWORD' in os.environ:
+            saved = os.environ.pop('PT_PASSWORD')
+            self.addCleanup(os.environ.__setitem__, 'PT_PASSWORD', saved)
+        self.replace(puren_tonbo, 'keyring_get_password', lambda: None)
+        self.replace(puren_tonbo, 'caching_console_password_prompt',
+                     puren_tonbo.gen_caching_get_password().gen_func())
+        self.replace(puren_tonbo.ui, 'call_getpassfunc', self.enter_password)
+
+    def replace(self, module, name, value):
+        self.addCleanup(setattr, module, name, getattr(module, name))
+        setattr(module, name, value)
+
+    def enter_password(self, prompt=None, preference_list=None):
+        self.prompts.append(prompt)
+        return 'test-password'
+
+    def test_read_prompts_once(self):
+        # Prepare the encrypted fixture without priming pt_open's password cache.
+        handler = puren_tonbo.TomboBlowfish(password='test-password')
+        with open(self.filename, 'wb') as output:
+            handler.write_to(output, b'example')
+        with puren_tonbo.pt_open(self.filename, encoding='utf8') as note:
+            self.addCleanup(note._fileptr.close)
+            self.assertEqual(note.read(), 'example')
+        self.assertEqual(len(self.prompts), 1)
+
+    def test_write_still_confirms_password(self):
+        with puren_tonbo.pt_open(self.filename, 'w', encoding='utf8') as note:
+            self.addCleanup(note._fileptr.close)
+            note.write('example')
+        self.assertEqual(len(self.prompts), 2)
+
+
 # (In Memory) encrypt/decryption tests for handlers
 
 class TestBaseEncryptedFileUtilBase(TestUtil):
