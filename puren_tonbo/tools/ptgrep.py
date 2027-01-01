@@ -48,6 +48,14 @@ is_win = sys.platform.startswith('win')
 
 guess_color_available = colorama or (not is_win) or (is_win and ('TERM' in os.environ or 'TERM_PROGRAM' in os.environ))
 
+# Default to no-color, external users then will always have a definition
+color_error = ''
+color_filename = ''
+color_filename_zebra = ''
+color_linenum = ''
+color_searchhit = ''
+color_reset = ''
+
 if colorama:
     # TODO options for these? These are close facimiles to ripgrep default
     color_error = colorama.Fore.RED  # Background instead?
