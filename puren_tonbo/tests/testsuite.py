@@ -13,6 +13,7 @@ Sample usage:
 import glob
 import os
 import pdb
+import re
 import sys
 import shutil
 import tempfile
@@ -30,6 +31,7 @@ except ImportError:
     unittest2 = None
 
 import puren_tonbo
+from puren_tonbo.tools import ptgrep
 
 
 is_py3 = sys.version_info >= (3,)
@@ -1017,6 +1019,106 @@ grep '(ZipEncryptedFileBase):' puren_tonbo/__init__.py
     # TODO no filename, generator set to none. ensure reasonable error generated
     # TODO zip specific, test attempting to decrypt a regular zip file without _filename / encrypted.md present
     # TODO zip specific, gtrep a regular zip file without _filename / encrypted.md present - manually testing, ptgrep/ptig silently ignores BUT core library logs warning (to stderr)
+
+
+class TestFilenameHighlight(TestUtil):
+    """Highlighting of the matched text inside filename search results.
+
+    Display layer only: FileSystemNotes.search() must keep yielding the raw
+    filename (callers e.g. ptig file_hits use it as a real path), ptgrep
+    wraps matches in markers for display.
+    """
+
+    marker_start = '\x1b[31m'
+    marker_stop = '\x1b[00m'
+
+    def _highlight(self, filename, search_term, regex=False, ignore_case=False):
+        if not regex:
+            search_term = re.escape(search_term)
+        flags = re.IGNORECASE if ignore_case else 0
+        regex_object = re.compile(search_term, flags)
+        return ptgrep.highlight_filename(
+            filename,
+            regex_object,
+            self.marker_start,
+            self.marker_stop,
+        )
+
+    def test_simple_match(self):
+        result = self._highlight('hardware/routers/router.txt', 'router')
+        self.assertEqual(
+            result,
+            'hardware/\x1b[31mrouter\x1b[00ms/\x1b[31mrouter\x1b[00m.txt',
+        )
+
+    def test_all_occurrences(self):
+        result = self._highlight('hardware/router/2024-router-notes.txt', 'router')
+        self.assertEqual(result.count(self.marker_start), 2)
+        self.assertEqual(result.count(self.marker_stop), 2)
+        # dirname match highlighted too - whole relative path is processed
+        self.assertTrue(result.startswith('hardware/\x1b[31mrouter\x1b[00m/'))
+
+    def test_no_match_untouched(self):
+        result = self._highlight('hardware/routers/netgear.txt', 'asopus')
+        self.assertEqual(result, 'hardware/routers/netgear.txt')
+
+    def test_case_insensitive(self):
+        result = self._highlight('Router.TXT', 'router', ignore_case=True)
+        # original case preserved in the match text
+        self.assertEqual(result, '\x1b[31mRouter\x1b[00m.TXT')
+
+    def test_no_markers_noop(self):
+        regex_object = re.compile(re.escape('router'))
+        result = ptgrep.highlight_filename(
+            'hardware/routers/router.txt', regex_object, None, None
+        )
+        self.assertEqual(result, 'hardware/routers/router.txt')
+
+    def test_regex_search_term(self):
+        result = self._highlight('aesop_2024-01-31.txt', r'202[0-9]-[0-9][0-9]', regex=True)
+        self.assertIn('\x1b[31m2024-01\x1b[00m', result)
+
+    def test_restore_line_color_non_zebra(self):
+        # after an embedded search-hit reset, the filename color must resume
+        line = (
+            'hardware/'
+            + self.marker_start + 'router' + self.marker_stop
+            + 's/file.txt'
+        )
+        result = ptgrep.restore_line_color(line, ptgrep.color_filename, ptgrep.color_reset)
+        self.assertEqual(
+            result,
+            'hardware/'
+            + self.marker_start + 'router' + self.marker_stop + ptgrep.color_filename
+            + 's/file.txt',
+        )
+
+    def test_restore_line_color_zebra(self):
+        line = (
+            'dir/'
+            + self.marker_start + 'hit' + self.marker_stop
+            + '-note.txt'
+        )
+        result = ptgrep.restore_line_color(line, ptgrep.color_filename_zebra, ptgrep.color_reset)
+        self.assertIn(self.marker_stop + ptgrep.color_filename_zebra, result)
+
+    def test_restore_line_color_noop_without_reset(self):
+        result = ptgrep.restore_line_color('plain/file.txt', ptgrep.color_filename, ptgrep.color_reset)
+        self.assertEqual(result, 'plain/file.txt')
+
+    def test_raw_filename_from_search(self):
+        # search() yields raw filenames even when highlight markers are
+        # requested - display layer owns the colors
+        data_folder = os.path.join(
+            os.path.dirname(puren_tonbo.tests.__file__), 'data'
+        )
+        note_root = puren_tonbo.FileSystemNotes(data_folder, 'us-ascii')
+        for filename, hit_detail in note_root.search(
+            'aesop', find_only_filename=True, highlight_text_start='<<', highlight_text_stop='>>'
+        ):
+            self.assertNotIn('<<', filename)
+            self.assertNotIn('>>', filename)
+
 
 def debugTestRunner(post_mortem=None):
     """unittest runner doing post mortem debugging on failing tests"""

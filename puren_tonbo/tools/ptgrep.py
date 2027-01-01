@@ -30,6 +30,7 @@ import codecs
 import os
 import optparse
 #from optparse import OptionParser
+import re
 import sys
 import time
 
@@ -148,6 +149,52 @@ def usage_error(message):
 
 
 # TODO remove/replace args and consolidate into options
+def highlight_filename(
+    filename,
+    regex_object,
+    highlight_text_start,
+    highlight_text_stop,
+):
+    """Wrap every regex match in a filename with highlight markers.
+
+    Used for filename search results (--find_only_filename, fd) so matched
+    text inside the name is visually highlighted, same as line matches
+    (grep_string() does the equivalent for file content).
+
+    Does nothing when highlight markers are None (e.g. use_color disabled,
+    NO_COLOR, output not a TTY) or when the regex does not match.
+
+    Whole relative path is processed, so matches in directory name parts
+    are highlighted too - same semantics as the filename filter itself.
+
+    NOTE the markers end with a full color_reset, which wipes whatever
+    color surrounded the match (filename blue / zebra stripe background)
+    for the rest of the line. Display code must re-apply the surrounding
+    color after each embedded reset, see restore_line_color(). Revisit
+    reverse-video/dedicated color pair alternative, see
+    https://github.com/clach04/puren_tonbo/issues/177
+    """
+    if not highlight_text_start or not regex_object:
+        return filename
+    return regex_object.sub(
+        lambda m: highlight_text_start + m.group(0) + highlight_text_stop,
+        filename,
+    )
+
+
+def restore_line_color(line, color_prefix, color_reset):
+    """Re-apply color_prefix after every full color_reset embedded in line.
+
+    Search-hit highlights (color_searchhit ... color_reset) inside an
+    already-colored line wipe the line's own color for all text after the
+    match (e.g. 'BLUE red-match WHITE' instead of 'BLUE red-match BLUE').
+    Re-applying the prefix after each reset keeps the filename color /
+    zebra stripe running to the end of the line. No-op when no resets
+    present (plain text, or custom non-escape highlight markers).
+    """
+    return str(line).replace(color_reset, color_reset + color_prefix)
+
+
 def grep(search_term, paths_to_search, options, use_color, password_func, note_encoding):
     zebra_color_filenames = getattr(options, 'zebra_color_filenames', False)
     count_files_matched = getattr(options, 'count_files_matched', False)  # if true, count result filenames (starting at 1). Prefix filenames with a number
@@ -162,6 +209,17 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
         search_encrypted = True  # TODO ?
     if zebra_color_filenames:
         count_files_matched = True
+    fuzzy = options.fuzzy  # fuzzy filename match has no match positions, highlighting skipped
+    filename_regex_object = None
+    if (find_only_filename or only_filename_results) and not fuzzy:
+        if not search_is_regex:
+            regex_str = re.escape(search_term)
+        else:
+            regex_str = search_term
+        if ignore_case:
+            filename_regex_object = re.compile(regex_str, re.IGNORECASE)
+        else:
+            filename_regex_object = re.compile(regex_str)
 
     if options.time:
         start_time = time.time()
@@ -192,33 +250,49 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
                     if options.display_full_path:
                         filename = os.path.join(path_to_search, filename)
                     if count_files_matched:
+                        # raw filename kept un-coloured - callers (e.g. ptig file_hits)
+                        # use this list as real paths for cat/fzf/results
                         result.append(filename)
+                    # highlighted copy for display only, raw filename stays
+                    # un-coloured for the result list above
+                    filename_h = highlight_filename(
+                        filename,
+                        filename_regex_object,
+                        highlight_text_start,
+                        highlight_text_stop,
+                    )
                     if ripgrep or only_filename_results:
-                        filename = '%s' % filename  # ripgrep/ack/ag uses filename only
+                        filename_h = '%s' % filename_h  # ripgrep/ack/ag uses filename only
                     else:
                         # grep - TODO should this be conditional on line numbers and/or wild card?
-                        filename = '%s:' % filename
+                        filename_h = '%s:' % filename_h
                     if count_files_matched:
-                        filename = '[%d] %s' % (counter, filename)
+                        filename_h = '[%d] %s' % (counter, filename_h)
                         counter += 1
                 else:
                     # Single file grep, rather than recursive search
                     # do not want filename
-                    filename = ''
+                    filename_h = ''
                 if use_color:
                     if not zebra_color_filenames:
-                        filename = color_filename + filename + color_reset
+                        color_prefix = color_filename
                     else:
                         # zebra_color_filenames  NOTE requires counter
                         if counter % 2:
-                            filename = color_filename_zebra + filename + color_reset
+                            color_prefix = color_filename_zebra
                         else:
-                            filename = color_filename + filename + color_reset
+                            color_prefix = color_filename
+                    # embedded search-hit highlights end with a full
+                    # color_reset which would wipe the filename/stripe color
+                    # for the rest of the line (BLUE red-match WHITE);
+                    # re-apply the line color after each embedded reset
+                    filename_h = restore_line_color(filename_h, color_prefix, color_reset)
+                    filename_h = color_prefix + filename_h + color_reset
                 if only_filename_results:
-                    print('%s' % (filename, ))
+                    print('%s' % (filename_h, ))
                     continue
                 if ripgrep:
-                    print('%s' % (filename, ))
+                    print('%s' % (filename_h, ))
                 for result_hit_line, result_hit_text in hit_detail:
                     if use_color:
                         """
@@ -234,10 +308,10 @@ def grep(search_term, paths_to_search, options, use_color, password_func, note_e
                         print('%s:%s' % (result_hit_line, result_hit_text))
                     elif line_numbers:
                         # grep-like with numbers
-                        print('%s%s:%s' % (filename, result_hit_line, result_hit_text))
+                        print('%s%s:%s' % (filename_h, result_hit_line, result_hit_text))
                     else:
                         # grep-like without numbers
-                        print('%s%s' % (filename, result_hit_text))
+                        print('%s%s' % (filename_h, result_hit_text))
     except (SearchCancelled, KeyboardInterrupt) as info:
         print('search cancelled', info)
     finally:
