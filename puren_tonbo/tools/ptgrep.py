@@ -56,6 +56,14 @@ color_linenum = ''
 color_searchhit = ''
 color_reset = ''
 
+# NOTE two branches, two different but equivalent sets of escape strings:
+#   colorama installed -> values come from colorama constants
+#       (e.g. color_reset == '\x1b[0m', color_filename == '\x1b[34m\x1b[40m')
+#   no colorama        -> hand-written raw ANSI escapes below
+#       (e.g. color_reset == '\x1b[00m', color_filename == '\x1b[01;34m')
+# Both render the same on a terminal, but the literal strings differ, so
+# never compare against or hardcode a literal - always use color_reset /
+# color_filename / color_searchhit / etc. (see also the '\x1b[00m' note below).
 if colorama:
     # TODO options for these? These are close facimiles to ripgrep default
     color_error = colorama.Fore.RED  # Background instead?
@@ -79,6 +87,15 @@ else:
         color_linenum = '\x1b[01;32m'  # Fore.GREEN
         #color_searchhit = '\x1b[01;05;37;41m'  # Background Red, foreground flasshing white
         color_searchhit = '\x1b[31m'  # Fore.RED
+        # NOTE '\x1b[00m' (2-digit padded, aligned with 01/04 above) is
+        # functionally identical to '\x1b[0m' and '\x1b[m': SGR params are
+        # parsed as decimal integers, leading zeros ignored, and 0 is the
+        # default parameter for 'm'. Two-digit padding is a legacy shell /
+        # LS_COLORS / /etc/DIR_COLORS alignment convention; colorama's
+        # Style.RESET_ALL above emits '\x1b[0m', so code and tests must
+        # never hardcode one form - compare against color_reset instead.
+        # https://en.wikipedia.org/wiki/ANSI_escape_code
+        # https://www.isthe.com/chongo/tech/comp/ansi_escapes.html
         color_reset = '\x1b[00m'
 
 # TODO

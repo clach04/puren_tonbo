@@ -1106,8 +1106,14 @@ class TestFilenameHighlight(TestUtil):
     wraps matches in markers for display.
     """
 
-    marker_start = '\x1b[31m'
-    marker_stop = '\x1b[00m'
+    # use ptgrep's real escape sequences: they differ with/without colorama
+    # (colorama resets with '\x1b[0m', plain ANSI uses '\x1b[00m')
+    marker_start = ptgrep.color_searchhit or '\x1b[31m'
+    marker_stop = ptgrep.color_reset or '\x1b[00m'
+
+    def setUp(self):
+        if not ptgrep.color_reset:
+            self.skip('color output unavailable in this environment')
 
     def _highlight(self, filename, search_term, regex=False, ignore_case=False):
         if not regex:
@@ -1125,7 +1131,9 @@ class TestFilenameHighlight(TestUtil):
         result = self._highlight('hardware/routers/router.txt', 'router')
         self.assertEqual(
             result,
-            'hardware/\x1b[31mrouter\x1b[00ms/\x1b[31mrouter\x1b[00m.txt',
+            'hardware/'
+            + self.marker_start + 'router' + self.marker_stop
+            + 's/' + self.marker_start + 'router' + self.marker_stop + '.txt',
         )
 
     def test_all_occurrences(self):
@@ -1133,7 +1141,11 @@ class TestFilenameHighlight(TestUtil):
         self.assertEqual(result.count(self.marker_start), 2)
         self.assertEqual(result.count(self.marker_stop), 2)
         # dirname match highlighted too - whole relative path is processed
-        self.assertTrue(result.startswith('hardware/\x1b[31mrouter\x1b[00m/'))
+        self.assertTrue(
+            result.startswith(
+                'hardware/' + self.marker_start + 'router' + self.marker_stop + '/'
+            )
+        )
 
     def test_no_match_untouched(self):
         result = self._highlight('hardware/routers/netgear.txt', 'asopus')
@@ -1142,7 +1154,9 @@ class TestFilenameHighlight(TestUtil):
     def test_case_insensitive(self):
         result = self._highlight('Router.TXT', 'router', ignore_case=True)
         # original case preserved in the match text
-        self.assertEqual(result, '\x1b[31mRouter\x1b[00m.TXT')
+        self.assertEqual(
+            result, self.marker_start + 'Router' + self.marker_stop + '.TXT'
+        )
 
     def test_no_markers_noop(self):
         regex_object = re.compile(re.escape('router'))
@@ -1153,7 +1167,9 @@ class TestFilenameHighlight(TestUtil):
 
     def test_regex_search_term(self):
         result = self._highlight('aesop_2024-01-31.txt', r'202[0-9]-[0-9][0-9]', regex=True)
-        self.assertIn('\x1b[31m2024-01\x1b[00m', result)
+        self.assertIn(
+            self.marker_start + '2024-01' + self.marker_stop, result
+        )
 
     def test_restore_line_color_non_zebra(self):
         # after an embedded search-hit reset, the filename color must resume
