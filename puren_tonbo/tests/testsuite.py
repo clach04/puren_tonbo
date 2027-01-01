@@ -20,6 +20,7 @@ import tempfile
 import traceback
 
 from io import BytesIO as FakeFile  # py3
+from io import StringIO
 
 try:
     if sys.version_info < (2, 3):
@@ -1055,26 +1056,40 @@ class TestFilenameScope(TestUtil):
         options.display_full_path = False
         self.prompt = ptig.CommandPrompt([folder], {'ptig': {}, 'codec': 'utf-8'}, options)
 
+    def run_cmd(self, line):
+        """Run a ptig command, discarding the interactive output.
+
+        The prompt prints the `set` confirmation, result lines and query
+        timing to stdout; tests assert on file_hits instead, so keep the
+        test run quiet.
+        """
+        stdout = sys.stdout
+        sys.stdout = StringIO()
+        try:
+            self.prompt.onecmd(line)
+        finally:
+            sys.stdout = stdout
+
     def test_encrypted_only_flag_overrides_session_for_one_search(self):
-        self.prompt.onecmd('set enc')
-        self.prompt.onecmd('f -k sample')
+        self.run_cmd('set enc')
+        self.run_cmd('f -k sample')
         self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
-        self.prompt.onecmd('f sample')
+        self.run_cmd('f sample')
         self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
 
     def test_encrypted_only_session(self):
-        self.prompt.onecmd('set enconly')
-        self.prompt.onecmd('f sample')
+        self.run_cmd('set enconly')
+        self.run_cmd('f sample')
         self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
-        self.prompt.onecmd('f -e sample')
+        self.run_cmd('f -e sample')
         self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
-        self.prompt.onecmd('f sample')
+        self.run_cmd('f sample')
         self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
 
     def test_filename_search_includes_both_by_default(self):
-        self.prompt.onecmd('f sample')
+        self.run_cmd('f sample')
         self.assertCountEqual(self.prompt.file_hits, [self.encrypted_name, 'sample.txt'])
-        self.prompt.onecmd('f -k sample')
+        self.run_cmd('f -k sample')
         self.assertEqual(self.prompt.file_hits, [self.encrypted_name])
 
 
