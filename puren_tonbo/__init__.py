@@ -2019,12 +2019,19 @@ def note_contents_save_native_filename(
     use_tempfile=True,
     note_encoding='utf-8',
     filename_generator=FILENAME_FIRSTLINE,
+    options=None,
 ):
     """Uses native/local file system IO api
     @handler is the encryption file handler to use, that is already initialized with a password
     @note_encoding if None, assume note_text is bytes, if a string use as the encoding, can also be a list, e.g. ['utf8', 'cp1252'] in which case use the first one
     folder - if specified (new) filename and original_filename are relative. if missing filename and original_filename are absolute
+    @options optional dict of extra settings, unknown keys are ignored:
+        - 'warn_duplicate_filename' (bool, default True) log a warning when the
+          generated filename already exists and an alternative is used.
+          https://github.com/clach04/puren_tonbo/issues/173
     """
+    options = options or {}
+    warn_duplicate_filename = options.get('warn_duplicate_filename', True)
     # import pdb; pdb.set_trace()
     # log.setLevel(logging.DEBUG)
     log.debug('original file %r', original_filename)
@@ -2081,9 +2088,10 @@ def note_contents_save_native_filename(
                 # now check if generated filename already exists, if so need to make unique
                 unique_counter = 1
                 while os.path.exists(filename):
-                    log.warning(
-                        'generated filename %r already exists, generating alternative', filename
-                    )  # TODO consider making optional and also info instead of warning? Test suite triggers this which is simply not useful information as the test does it's own validation https://github.com/clach04/puren_tonbo/issues/173
+                    if warn_duplicate_filename:
+                        log.warning(
+                            'generated filename %r already exists, generating alternative', filename
+                        )  # disable with options={'warn_duplicate_filename': False}, see issue https://github.com/clach04/puren_tonbo/issues/173
                     unique_part = '(%d)' % unique_counter  # match Tombo duplicate names avoidance
                     filename = os.path.join(
                         folder, filename_without_path_and_extension + unique_part + file_extension
@@ -2388,6 +2396,7 @@ def note_contents_save_filename(
     use_tempfile=True,
     note_encoding='utf-8',
     filename_generator=FILENAME_FIRSTLINE,
+    options=None,
 ):
     """Save/write/encrypt the notes contents, also see note_contents()
 
@@ -2398,6 +2407,7 @@ def note_contents_save_filename(
     @original_full_filename should be relative to `self.note_root` and include directory name - will also help determine type and potentially remove once saved if filename has changed
     force  encryption or is filename the only technique?
     Failures during call should leave original filename present and untouched
+    @options optional dict of extra settings, see note_contents_save_native_filename() docs
 
 
     See note_contents_save_native_filename() docs
@@ -2415,6 +2425,7 @@ def note_contents_save_filename(
         use_tempfile=use_tempfile,
         note_encoding=note_encoding,
         filename_generator=filename_generator,
+        options=options,
     )
 
 

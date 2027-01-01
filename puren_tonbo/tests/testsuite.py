@@ -719,7 +719,7 @@ class TestFileSystemNotesWriteFunctionSaveRawPlainText(TestUtil):
         if self.handler_class not in puren_tonbo.supported_handlers:
             self.skip('%r not available (likely missing dependencies)' % self.handler_class)
 
-    def do_one_test(self, buffer_plain_str, new_filename=None, original_filename=None, folder=None, dos_newlines=None, test_password_bytes=None, backup=True, use_tempfile=True, filename_generator=puren_tonbo.FILENAME_FIRSTLINE, expected_filenames=None):
+    def do_one_test(self, buffer_plain_str, new_filename=None, original_filename=None, folder=None, dos_newlines=None, test_password_bytes=None, backup=True, use_tempfile=True, filename_generator=puren_tonbo.FILENAME_FIRSTLINE, expected_filenames=None, options=None):
         self.check_skip()
         if not expected_filenames:
             self.assertTrue(False, 'expected_filenames required... not implemented')
@@ -747,6 +747,8 @@ class TestFileSystemNotesWriteFunctionSaveRawPlainText(TestUtil):
                 kwargs['folder'] = folder
             if handler:
                 kwargs['handler'] = handler
+            if options:
+                kwargs['options'] = options
 
             #pdb.set_trace()
             puren_tonbo.note_contents_save_filename(buffer_plain_str, **kwargs)
@@ -822,8 +824,11 @@ file one.
         note_root = puren_tonbo.FileSystemNotes(folder, self.note_encoding)
         note_root.note_contents_save('junk', filename='one' + file_extension, filename_generator=None, get_pass=self.test_password_bytes)
 
-        # NOTE this will trigger the note_contents_save_filename() / note_contents_save_native_filename() warning about generated filename already existing
-        self.do_one_test(buffer_plain_str, dos_newlines=False, test_password_bytes=self.test_password_bytes, expected_filenames=['one(1)' + file_extension, 'one' + file_extension])
+        # NOTE this would trigger the note_contents_save_filename() /
+        # note_contents_save_native_filename() warning about the generated
+        # filename already existing; the collision is the point of this test,
+        # so the warning is turned off, see issue #173
+        self.do_one_test(buffer_plain_str, dos_newlines=False, test_password_bytes=self.test_password_bytes, expected_filenames=['one(1)' + file_extension, 'one' + file_extension], options={'warn_duplicate_filename': False})
 
     def test_filename_gen_one_with_password(self):
         buffer_plain_str = '''one
@@ -851,7 +856,7 @@ file one.
 
 
 class TestFileSystemNotesWriteClassSaveRawPlainText(TestFileSystemNotesWriteFunctionSaveRawPlainText):
-    def do_one_test(self, buffer_plain_str, new_filename=None, original_filename=None, folder=None, dos_newlines=None, test_password_bytes=None, backup=True, use_tempfile=True, filename_generator=puren_tonbo.FILENAME_FIRSTLINE, expected_filenames=None):
+    def do_one_test(self, buffer_plain_str, new_filename=None, original_filename=None, folder=None, dos_newlines=None, test_password_bytes=None, backup=True, use_tempfile=True, filename_generator=puren_tonbo.FILENAME_FIRSTLINE, expected_filenames=None, options=None):
         self.check_skip()
         if not expected_filenames:
             self.assertTrue(False, 'expected_filenames required... not implemented')
